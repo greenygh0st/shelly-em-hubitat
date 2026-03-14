@@ -12,7 +12,7 @@
  *
  * API Reference: https://shelly-api-docs.shelly.cloud/gen2/Devices/Gen3/ShellyEMG3
  *
- * Author: Hubitat Community Driver
+ * Author: Dale Myszewski
  * Version: 1.2.0
  * Changelog:
  *   1.2.0 - Added online/offline presence detection with configurable offline threshold
@@ -28,7 +28,7 @@ metadata {
     definition(
         name: "Shelly EM Gen3",
         namespace: "community",
-        author: "Hubitat Community",
+        author: "Dale Myszewski",
         description: "Driver for Shelly EM Gen3 Energy Monitor",
         importUrl: ""
     ) {
@@ -323,16 +323,25 @@ private void parseShellyStatus(Map data) {
     }
 
     // ── Combined totals ──
-    if (em1_0 != null && em1_1 != null) {
-        double totalPwr = safeDouble(em1_0.act_power) + safeDouble(em1_1.act_power)
-        double totalEgy = safeDouble(em1data_0?.total_act_energy) + safeDouble(em1data_1?.total_act_energy)
+    if (em1_0 != null || em1_1 != null) {
+        double ch1Pwr = safeDouble(em1_0?.act_power)
+        double ch2Pwr = safeDouble(em1_1?.act_power)
+        double totalPwr = ch1Pwr + ch2Pwr
+
+        double ch1Egy = safeDouble(em1data_0?.total_act_energy)
+        double ch2Egy = safeDouble(em1data_1?.total_act_energy)
+        double totalEgy = ch1Egy + ch2Egy
+
         sendEvent(name: "totalPower",  value: Math.round(totalPwr * 10) / 10, unit: "W")
         sendEvent(name: "totalEnergy", value: Math.round(totalEgy * 10) / 10, unit: "Wh")
 
-        // Standard capability attributes default to Channel 1
-        sendEvent(name: "power",   value: Math.round(safeDouble(em1_0.act_power) * 10) / 10, unit: "W")
-        sendEvent(name: "energy",  value: Math.round(safeDouble(em1data_0?.total_act_energy) * 10) / 10, unit: "Wh")
-        sendEvent(name: "voltage", value: Math.round(safeDouble(em1_0.voltage) * 10) / 10, unit: "V")
+        // Hubitat PowerMeter should reflect total load across both CT channels.
+        sendEvent(name: "power",  value: Math.round(totalPwr * 10) / 10, unit: "W")
+        sendEvent(name: "energy", value: Math.round(totalEgy * 10) / 10, unit: "Wh")
+
+        // Prefer channel 1 voltage when present, otherwise fall back to channel 2.
+        double stdVoltage = (em1_0?.voltage != null) ? safeDouble(em1_0.voltage) : safeDouble(em1_1?.voltage)
+        sendEvent(name: "voltage", value: Math.round(stdVoltage * 10) / 10, unit: "V")
     }
 
     // ── Relay (switch:0) ──
